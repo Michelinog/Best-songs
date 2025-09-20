@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Must-Hear Songs</title>
+<style>
+:root{
+  --bg-color:#111;
+  --text-color:#eee;
+  --card-bg:#1c1c1c;
+  --accent-color:#1db954;
+  --accent-hover:#17a44b;
+  --tag-bg:#333;
+  --tag-color:#1db954;
+}
+body{background:var(--bg-color);color:var(--text-color);font-family:Arial,sans-serif;margin:0;padding:0;transition:0.3s;}
+body.light-mode{--bg-color:#f5f5f5;--text-color:#000;--card-bg:#fff;--accent-color:#1db954;--accent-hover:#17a44b;--tag-bg:#eee;--tag-color:#1db954;}
+header{background:var(--accent-color);color:#fff;padding:20px;text-align:center;position:relative;}
+header button{position:absolute;top:20px;padding:8px 12px;border:none;border-radius:5px;font-weight:bold;cursor:pointer;}
+#addSongBtn{left:20px;background:white;color:var(--accent-color);}
+#adminBtn{right:120px;background:white;color:var(--accent-color);}
+#adminLogout{right:240px;background:white;color:var(--accent-color);display:none;}
+#modeToggle{right:20px;background:white;color:var(--accent-color);}
+main{max-width:900px;margin:20px auto;padding:0 20px;}
+.song-list{display:flex;flex-direction:column;gap:15px;}
+.song-card{background:var(--card-bg);padding:15px;border-radius:10px;box-shadow:0 0 10px rgba(0,255,0,0.2);position:relative;}
+.song-card:hover{box-shadow:0 0 15px rgba(0,255,0,0.5);}
+.song-card h4{margin:0 0 5px 0;}
+.song-card p{margin:5px 0;}
+.tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px;}
+.tag{background:var(--tag-bg);color:var(--tag-color);padding:2px 6px;border-radius:5px;font-size:0.8em;cursor:pointer;}
+.admin-buttons{position:absolute;top:10px;right:10px;display:flex;gap:5px;}
+.vote-buttons{display:flex;gap:10px;margin-top:5px;}
+.vote-buttons button{background:var(--accent-color);color:#fff;padding:5px 10px;border:none;border-radius:5px;cursor:pointer;}
+.vote-buttons button:hover{background:var(--accent-hover);}
+#songFormContainer{display:none;position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:var(--card-bg);padding:20px;border-radius:10px;box-shadow:0 0 20px rgba(0,255,0,0.5);z-index:10;}
+#songFormContainer form{display:flex;flex-direction:column;gap:10px;}
+#songFormContainer input,#songFormContainer textarea{padding:10px;border-radius:5px;border:1px solid #555;background:#222;color:#fff;}
+#songFormContainer button{background:var(--accent-color);padding:10px;border:none;color:#fff;border-radius:5px;cursor:pointer;}
+#songOfDay{margin-bottom:20px;border:2px solid var(--accent-color);padding:10px;border-radius:10px;box-shadow:0 0 10px rgba(0,255,0,0.3);}
+</style>
+</head>
+<body>
+<header>
+  <h1>Must-Hear Songs</h1>
+  <button id="addSongBtn">+ Add Song</button>
+  <button id="adminLogout">Logout</button>
+  <button id="adminBtn">Admin Login</button>
+  <button id="modeToggle">Dark Mode</button>
+</header>
+<main>
+  <div id="songOfDay"></div>
+  <div id="songFormContainer">
+    <form id="songForm">
+      <input type="text" name="title" placeholder="Song Title" required>
+      <input type="text" name="artist" placeholder="Artist" required>
+      <textarea name="notes" placeholder="Why this song is special" rows="2"></textarea>
+      <input type="url" name="link" placeholder="Optional link">
+      <input type="text" name="tags" placeholder="Tags separated by commas (e.g. #ChillVibes,#RetroWave)">
+      <input type="file" name="audioFile" accept="audio/*">
+      <button type="submit">Add Song</button>
+    </form>
+  </div>
+  <div class="song-list" id="songList"></div>
+</main>
+
+<script>
+let isAdmin=false;
+const adminAccounts=[
+  {login:"Michelin_og", password:"N3lcia129"},
+  {login:"Admin2", password:"Pass456"}
+];
+
+const songListEl=document.getElementById('songList');
+const songFormContainer=document.getElementById('songFormContainer');
+const songForm=document.getElementById('songForm');
+const songOfDayEl=document.getElementById('songOfDay');
+
+// Load songs
+function loadSongs(){
+  const songs=JSON.parse(localStorage.getItem('songs'))||[];
+  songListEl.innerHTML="";
+  // Song of the day
+  if(songs.length>0){
+    const todayIndex=new Date().getDate() % songs.length;
+    const sod=songs[todayIndex];
+    songOfDayEl.innerHTML=`<h3>🎵 Song of the Day</h3>
+      <div class="song-card">
+        <h4>${sod.title} - ${sod.artist}</h4>
+        ${sod.notes?`<p>${sod.notes}</p>`:""}
+        ${sod.link?`<p><a href="${sod.link}" target="_blank">Listen here</a></p>`:""}
+        ${sod.audio?`<audio controls src="${sod.audio}"></audio>`:""}
+        ${sod.tags?`<div class="tags">${sod.tags.map(t=>`<div class="tag">${t}</div>`).join('')}</div>`:""}
+      </div>`;
+  }
+  songs.forEach((song,index)=>{
+    const card=document.createElement('div');
+    card.className='song-card';
+    card.innerHTML=`
+      <h4>${song.title} - ${song.artist}</h4>
+      ${song.notes?`<p>${song.notes}</p>`:""}
+      ${song.link?`<p><a href="${song.link}" target="_blank">Listen here</a></p>`:""}
+      ${song.audio?`<audio controls src="${song.audio}"></audio>`:""}
+      ${song.tags?`<div class="tags">${song.tags.map(t=>`<div class="tag">${t}</div>`).join('')}</div>`:""}
+      <div class="vote-buttons">
+        <button onclick="vote(${index},1)">⬆️ ${song.votes||0}</button>
+        <button onclick="vote(${index},-1)">⬇️</button>
+      </div>
+    `;
+    if(isAdmin){
+      const adminDiv=document.createElement('div');
+      adminDiv.className="admin-buttons";
+      const deleteBtn=document.createElement('button');
+      deleteBtn.textContent="Delete";
+      deleteBtn.onclick=()=>{ deleteSong(index); };
+      const editBtn=document.createElement('button');
+      editBtn.textContent="Edit";
+      editBtn.onclick=()=>{ editSong(index); };
+      adminDiv.appendChild(editBtn);
+      adminDiv.appendChild(deleteBtn);
+      card.appendChild(adminDiv);
+    }
+    songListEl.appendChild(card);
+  });
+}
+
+// Vote
+function vote(index,amount){
+  const songs=JSON.parse(localStorage.getItem('songs'))||[];
+  songs[index].votes=(songs[index].votes||0)+amount;
+  localStorage.setItem('songs',JSON.stringify(songs));
+  loadSongs();
+}
+
+// Add song
+songForm.addEventListener('submit',e=>{
+  e.preventDefault();
+  const title=songForm.title.value;
+  const artist=songForm.artist.value;
+  const notes=songForm.notes.value;
+  const link=songForm.link.value;
+  const audioFile=songForm.audioFile.files[0];
+  const tags=songForm.tags.value.split(',').map(t=>t.trim()).filter(t=>t);
+  let audioURL="";
+  if(audioFile) audioURL=URL.createObjectURL(audioFile);
+  const songs=JSON.parse(localStorage.getItem('songs'))||[];
+  songs.push({title,artist,notes,link,audio:audioURL,tags,votes:0});
+  localStorage.setItem('songs',JSON.stringify(songs));
+  songForm.reset();
+  songFormContainer.style.display='none';
+  loadSongs();
+});
+
+// Delete/Edit
+function deleteSong(index){
+  const songs=JSON.parse(localStorage.getItem('songs'))||[];
+  songs.splice(index,1);
+  localStorage.setItem('songs',JSON.stringify(songs));
+  loadSongs();
+}
+
+function editSong(index){
+  const songs=JSON.parse(localStorage.getItem('songs'))||[];
+  const song=songs[index];
+  const newTitle=prompt("Edit Title",song.title);
+  if(newTitle===null) return;
+  const newArtist=prompt("Edit Artist",song.artist);
+  if(newArtist===null) return;
+  const newNotes=prompt("Edit Notes",song.notes);
+  if(newNotes===null) return;
+  const newLink=prompt("Edit Link",song.link);
+  if(newLink===null) return;
+  const newTags=prompt("Edit Tags (comma separated)",song.tags.join(','));
+  let newAudio=song.audio;
+  if(confirm("Do you want to replace the audio file?")){
+    const fileInput=document.createElement('input');
+    fileInput.type='file';
+    fileInput.accept='audio/*';
+    fileInput.onchange=()=>{
+      const file=fileInput.files[0];
+      if(file){
+        songs[index]={title:newTitle,artist:newArtist,notes:newNotes,link:newLink,audio:URL.createObjectURL(file),tags:newTags.split(',').map(t=>t.trim()),votes:song.votes||0};
+        localStorage.setItem('songs',JSON.stringify(songs));
+        loadSongs();
+      }
+    };
+    fileInput.click();
+    return;
+  } else {
+    songs[index]={title:newTitle,artist:newArtist,notes:newNotes,link:newLink,audio:newAudio,tags:newTags.split(',').map(t=>t.trim()),votes:song.votes||0};
+    localStorage.setItem('songs',JSON.stringify(songs));
+    loadSongs();
+  }
+}
+
+// Buttons
+document.getElementById('addSongBtn').addEventListener('click',()=>{ songFormContainer.style.display='block'; });
+const adminBtn=document.getElementById('adminBtn');
+const adminLogout=document.getElementById('adminLogout');
+
+adminBtn.addEventListener('click',()=>{
+  const login=prompt("Enter Admin Login:");
+  const pw=prompt("Enter Password:");
+  const account=adminAccounts.find(acc=>acc.login===login && acc.password===pw);
+  if(account){
+    isAdmin=true;
+    adminBtn.style.display='none';
+    adminLogout.style.display='inline-block';
+    loadSongs();
+    alert("Admin mode enabled!");
+  } else alert("Wrong login or password!");
+});
+
+adminLogout.addEventListener('click',()=>{
+  isAdmin=false;
+  adminBtn.style.display='inline-block';
+  adminLogout.style.display='none';
+  loadSongs();
+  alert("Admin logged out.");
+});
+
+// Dark/Light mode
+const modeBtn=document.getElementById('modeToggle');
+if(localStorage.getItem('mode')==='light') document.body.classList.add('light-mode');
+modeBtn.textContent=document.body.classList.contains('light-mode')?'Dark Mode':'Light Mode';
+modeBtn.addEventListener('click',()=>{
+  document.body.classList.toggle('light-mode');
+  localStorage.setItem('mode',document.body.classList.contains('light-mode')?'light':'dark');
+  modeBtn.textContent=document.body.classList.contains('light-mode')?'Dark Mode':'Light Mode';
+});
+
+loadSongs();
+</script>
+</body>
+</html>
